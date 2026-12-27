@@ -4,9 +4,7 @@ import (
 	"errors"
 	"net"
 	"reflect"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -118,31 +116,15 @@ func TestExitReasons(t *testing.T) {
 	}
 }
 
-// refusingAddr is an address that refuses connections for the whole test: the
-// port is bound, so no other test can get it, but nothing listens on it.
-func refusingAddr(t *testing.T) string {
-	t.Helper()
-	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	syscall.CloseOnExec(fd)
-	t.Cleanup(func() { syscall.Close(fd) })
-	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
-		t.Fatal(err)
-	}
-	sa, err := syscall.Getsockname(fd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return "127.0.0.1:" + strconv.Itoa(sa.(*syscall.SockaddrInet4).Port)
-}
+// refusingAddr refuses connections: nothing listens on port 1, and no other
+// test can get it, because the system never hands out privileged ports. A bound
+// socket that does not listen will not do: macOS lets the dial time out.
+const refusingAddr = "127.0.0.1:1"
 
 func TestDialRefused(t *testing.T) {
 	t.Parallel()
 	m := newManager(t, session.Options{})
-	addr := refusingAddr(t)
-	spec := session.Spec{Kind: session.KindShell, Hops: []sshclient.Hop{hopAt(t, addr, "u")}, Settings: settings(t)}
+	spec := session.Spec{Kind: session.KindShell, Hops: []sshclient.Hop{hopAt(t, refusingAddr, "u")}, Settings: settings(t)}
 	rec := newRecorder(t)
 	open(t, m, spec, rec)
 	e, _ := rec.state(t, 0, session.StateClosed)
