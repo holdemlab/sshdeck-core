@@ -21,8 +21,9 @@ golangci-lint into `bin/`. The tests need no network and never touch your own
 ## Files shared with sshdeck
 
 Part of this module is kept byte for byte identical to
-[sshdeck](https://github.com/holdemlab/sshdeck) v0.5.1, apart from the import
-paths. [testdata/provenance/verbatim.sha256](testdata/provenance/verbatim.sha256)
+[sshdeck](https://github.com/holdemlab/sshdeck) at `9c48b58` (v0.5.1 and a test
+fix), apart from the import paths.
+[testdata/provenance/verbatim.sha256](testdata/provenance/verbatim.sha256)
 lists those files, and `TestProvenance` fails if one of them changes. Send a
 change to such a file to sshdeck first; it comes here with the next sync.
 

@@ -31,7 +31,7 @@ func read(t *testing.T, rel string) []byte {
 	return data
 }
 
-// The moved files are upstream b4140e2 with only the import path rewritten.
+// The moved files are upstream 9c48b58 with only the import path rewritten.
 func TestProvenance(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(string(read(t, "testdata/provenance/verbatim.sha256"))), "\n")
 	if len(lines) != 26 {
