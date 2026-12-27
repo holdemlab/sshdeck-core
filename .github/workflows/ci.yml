@@ -35,7 +35,8 @@ jobs:
         include:
           - { os: ubuntu-latest, go: "1.26" } # the oldest supported: go.mod
           - { os: ubuntu-latest, go: stable }
-          - { os: macos-latest, go: stable }
+          # Off for now: GitHub often has no free macOS runner and cancels the job.
+          # - { os: macos-latest, go: stable }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:

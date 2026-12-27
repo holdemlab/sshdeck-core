@@ -79,7 +79,7 @@ request.
 | Job | What |
 |---|---|
 | `lint` | `make lint`: gofmt, vet, tidy, golangci-lint |
-| `test` | `make test` with the race detector: Linux with the oldest supported and the newest Go, and macOS |
+| `test` | `make test` with the race detector: Linux with the oldest supported and the newest Go (macOS is off for now: no free runners) |
 | `cross` | `make cross`: builds for Android, Linux and macOS, and a separate module that uses the library |
 | `vuln` | `make vuln`: govulncheck |
 | `release` | only on `master`, after all the others |
