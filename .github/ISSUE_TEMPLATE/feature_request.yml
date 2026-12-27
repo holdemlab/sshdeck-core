@@ -1,0 +1,16 @@
+name: Feature request
+description: An idea for the library
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: What are you building, and what is missing or awkward today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could sshdeck-core help?
+      description: What the API could look like, if you have an idea.

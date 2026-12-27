@@ -1,0 +1,44 @@
+# golangci-lint v2, version pinned in the Makefile
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - errorlint
+    - misspell
+    - nilerr
+    - revive
+    - unconvert
+    - unparam
+  settings:
+    revive:
+      rules:
+        - name: exported
+          arguments: ["disableStutteringCheck"]
+        - name: package-comments
+        - name: error-return
+  exclusions:
+    presets:
+      - std-error-handling # an unchecked Close
+    rules:
+      # Helpers of tests clean up and answer without checking.
+      - path: (_test\.go|^sshtest/.*|^internal/testenv/.*)$
+        linters: [errcheck, unparam]
+      # Tests compare the sentinel errors a function returns itself.
+      - path: _test\.go$
+        linters: [errorlint]
+      # Waiting for the end only; the error is reported elsewhere.
+      - path: ^session/run\.go$
+        source: <-done
+        linters: [errcheck]
+      # Kept identical to sshdeck (testdata/provenance): findings are fixed there.
+      - path: ^(config/(colors|config|edit|state)|i18n/(i18n|uk)|sshclient/(client|hostkeys|plan|secrets)|tunnel/(forward|socks|spec)|sshtest/server)\.go$
+        linters: [errcheck, revive, staticcheck]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes: [github.com/holdemlab/sshdeck-core]

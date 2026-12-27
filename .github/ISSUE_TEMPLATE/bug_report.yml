@@ -1,0 +1,36 @@
+name: Bug report
+description: The library does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **remove passwords, private keys, internal host names and IPs** from anything you paste.
+        Security problems go to [a private report](https://github.com/holdemlab/sshdeck-core/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got instead. Quote the exact error.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code that shows it
+      description: The smallest program or test you can make. `sshtest` can stand in for the server.
+      render: go
+  - type: input
+    id: version
+    attributes:
+      label: Module version
+      description: Output of `go list -m github.com/holdemlab/sshdeck-core`
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Go version and platform
+      placeholder: go1.26.6 linux/amd64; server OpenSSH 9.6
+    validations:
+      required: true

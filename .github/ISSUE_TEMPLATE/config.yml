@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/holdemlab/sshdeck-core/security/advisories/new
+    about: Please report security problems privately, not in a public issue.
+  - name: Problem in the sshdeck terminal app
+    url: https://github.com/holdemlab/sshdeck/issues
+    about: Keys, tabs and the look of the terminal app belong there.
