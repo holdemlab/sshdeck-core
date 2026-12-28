@@ -1,6 +1,7 @@
 package session_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -300,6 +301,7 @@ func everyMethod(m *session.Manager, id session.ID) map[string]error {
 	_, fwErr := m.Forwards(id)
 	_, addErr := m.AddForward(id, "D 1080")
 	_, keyErr := m.InstallKey(id, sshclient.PublicKey{})
+	_, runErr := m.Run(context.Background(), id, "true", nil, nil, nil)
 	return map[string]error{
 		"Reconnect":     m.Reconnect(id, nil),
 		"Close":         m.Close(id),
@@ -316,6 +318,7 @@ func everyMethod(m *session.Manager, id session.ID) map[string]error {
 		"ToggleForward": m.ToggleForward(id, sp),
 		"RemoveForward": m.RemoveForward(id, sp),
 		"InstallKey":    keyErr,
+		"Run":           runErr,
 	}
 }
 

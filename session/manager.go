@@ -483,18 +483,27 @@ func (m *Manager) CancelPrompt(id ID, prompt uint64) error {
 // InstallKey adds pk to authorized_keys on the server of a connected
 // session. It blocks for the network round trip.
 func (m *Manager) InstallKey(id ID, pk sshclient.PublicKey) (added bool, err error) {
-	s, err := m.session(id)
+	conn, err := m.connection(id)
 	if err != nil {
 		return false, err
 	}
+	return conn.InstallKey(pk)
+}
+
+// connection is the SSH connection of a connected session.
+func (m *Manager) connection(id ID) (*sshclient.Conn, error) {
+	s, err := m.session(id)
+	if err != nil {
+		return nil, err
+	}
 	if s.kind == KindLocal {
-		return false, ErrUnsupported
+		return nil, ErrUnsupported
 	}
 	s.mu.Lock()
 	conn := s.conn
 	s.mu.Unlock()
 	if conn == nil {
-		return false, ErrNotConnected
+		return nil, ErrNotConnected
 	}
-	return conn.InstallKey(pk)
+	return conn, nil
 }
