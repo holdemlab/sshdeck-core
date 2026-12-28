@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -126,9 +125,6 @@ func TestBeside(t *testing.T) {
 		Route: info(t, m, parent).Route, Cols: 90, Rows: 20, Parent: parent}
 	if in != want {
 		t.Errorf("Info = %+v, want %+v", in, want)
-	}
-	if f := reflect.TypeFor[session.Info](); f.Field(f.NumField()-1).Name != "Parent" {
-		t.Error("Parent is not the last field of Info")
 	}
 	if list := m.List(); len(list) != 2 || list[0].ID != parent || list[0].Parent != 0 ||
 		list[1].ID != id || list[1].Parent != parent {

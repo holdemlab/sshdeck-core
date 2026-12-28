@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/holdemlab/sshdeck-core/localshell"
 	"github.com/holdemlab/sshdeck-core/sshclient"
 	"github.com/holdemlab/sshdeck-core/tunnel"
 )
@@ -53,6 +54,9 @@ type queued struct {
 func (s *sess) info() Info {
 	i := Info{ID: s.id, Kind: s.kind, Name: s.spec.Name, State: s.state, Reason: s.reason,
 		Route: s.route, Cols: s.cols, Rows: s.rows, Offset: s.end, Parent: s.parent}
+	if sh, local := s.shell.(*localshell.Shell); local {
+		i.PID = sh.PID()
+	}
 	if s.prompt != nil {
 		p := s.prompt.Prompt
 		i.Prompt = &p

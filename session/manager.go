@@ -93,6 +93,7 @@ type Info struct {
 	Offset uint64  // total output bytes produced since Open (continues across reconnects)
 	Prompt *Prompt // pending question, or nil
 	Parent ID      // KindCommand: the session it was opened beside; 0 otherwise
+	PID    int     // process of a local shell or command while it runs, 0 otherwise
 }
 
 // Forward is a snapshot of one tunnel of a session.
