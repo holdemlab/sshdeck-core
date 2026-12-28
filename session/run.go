@@ -40,9 +40,13 @@ type attempt struct {
 	spec   Spec
 	ctx    context.Context
 	cancel context.CancelFunc
-	ready  chan struct{} // closed once the state is connected: output may flow
-	done   chan struct{} // closed once the session is closed again
-	once   sync.Once     // finish
+	// beside is the context of the commands beside this connection. It ends
+	// with ctx, or earlier with errLost as its cause.
+	beside    context.Context
+	endBeside context.CancelCauseFunc
+	ready     chan struct{} // closed once the state is connected: output may flow
+	done      chan struct{} // closed once the session is closed again
+	once      sync.Once     // finish
 
 	// Locks of this connection, held while writing to the far end.
 	input  chan struct{} // Write, in call order
@@ -55,12 +59,22 @@ type attempt struct {
 	outMu sync.Mutex // keeps one Write contiguous (stdout and stderr)
 }
 
-// start begins a new attempt. s.mu is held.
-func (s *sess) start() {
-	ctx, cancel := context.WithCancel(context.Background())
+// errLost ends a session whose connection was lost.
+var errLost error = lostError{}
+
+// lostError is translated when it is read, in the language of that time.
+type lostError struct{}
+
+func (lostError) Error() string { return i18n.T("connection lost") }
+
+// start begins a new attempt, canceled with parent, in which run connects and
+// serves the session. s.mu is held.
+func (s *sess) start(parent context.Context, run func(*attempt) error) {
+	ctx, cancel := context.WithCancel(parent)
 	a := &attempt{s: s, spec: s.spec, ctx: ctx, cancel: cancel,
 		ready: make(chan struct{}), done: make(chan struct{}),
 		input: make(chan struct{}, 1), sizing: make(chan struct{}, 1)}
+	a.beside, a.endBeside = context.WithCancelCause(ctx)
 	s.att = a
 	s.state, s.reason = StateConnecting, ""
 	s.pushState()
@@ -71,15 +85,15 @@ func (s *sess) start() {
 		s.cond.Broadcast()
 		s.mu.Unlock()
 	})
-	go func() {
-		var err error
-		if s.kind == KindLocal {
-			err = a.runLocal()
-		} else {
-			err = a.runSSH()
-		}
-		s.finish(a, a.reason(err))
-	}()
+	go func() { s.finish(a, a.reason(run(a))) }()
+}
+
+// run serves an attempt of a session that was opened with a Spec.
+func (a *attempt) run() error {
+	if a.s.kind == KindLocal {
+		return a.runLocal()
+	}
+	return a.runSSH()
 }
 
 // lock takes one of the attempt's locks. It reports false, without the lock,
@@ -99,7 +113,12 @@ func (a *attempt) lock(l chan struct{}) bool {
 
 // reason says why the attempt ended, "" for a clean end or a canceled one.
 func (a *attempt) reason(err error) string {
-	if err == nil || a.ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, sshclient.ErrCanceled) {
+	// Read once: the connection a command is beside may be lost meanwhile.
+	canceled := context.Cause(a.ctx) // nil while the attempt is not canceled
+	if err != nil && errors.Is(canceled, errLost) {
+		return errLost.Error()
+	}
+	if err == nil || canceled != nil || errors.Is(err, context.Canceled) || errors.Is(err, sshclient.ErrCanceled) {
 		return ""
 	}
 	return err.Error()
@@ -199,7 +218,7 @@ func (a *attempt) runSSH() error {
 		go func() { done <- conn.Client.Wait() }()
 		select {
 		case <-done:
-			return errors.New(i18n.T("connection lost"))
+			return errLost
 		case <-a.ctx.Done():
 			return a.ctx.Err()
 		}
@@ -215,6 +234,9 @@ func (a *attempt) runSSH() error {
 		s.stopForwards(a)
 		_ = sh.Close()
 	}()
+	// Before the shell and the connection go: the commands beside them end on
+	// purpose, unless errLost has been given as the cause first.
+	defer a.endBeside(nil)
 	if !a.connected(sh, conn) {
 		return a.ctx.Err()
 	}
@@ -226,6 +248,15 @@ func (a *attempt) runSSH() error {
 	case <-a.ctx.Done():
 		return a.ctx.Err()
 	}
+	err = exitReason(err)
+	if errors.Is(err, errLost) {
+		a.endBeside(errLost)
+	}
+	return err
+}
+
+// exitReason is the error of a session whose channel ended with err.
+func exitReason(err error) error {
 	var exit *ssh.ExitError
 	if errors.As(err, &exit) {
 		if exit.ExitStatus() != 0 {
@@ -235,12 +266,15 @@ func (a *attempt) runSSH() error {
 	}
 	var missing *ssh.ExitMissingError
 	if errors.As(err, &missing) || errors.Is(err, io.EOF) {
-		return errors.New(i18n.T("connection lost"))
+		return errLost
 	}
 	return err
 }
 
 func (a *attempt) runLocal() error {
+	if err := a.ctx.Err(); err != nil {
+		return err // canceled before the process was started
+	}
 	cols, rows := a.size()
 	sh, err := localshell.Start(a.spec.Command, a.spec.Settings.Term, cols, rows, a)
 	if err != nil {

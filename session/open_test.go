@@ -302,7 +302,9 @@ func everyMethod(m *session.Manager, id session.ID) map[string]error {
 	_, addErr := m.AddForward(id, "D 1080")
 	_, keyErr := m.InstallKey(id, sshclient.PublicKey{})
 	_, runErr := m.Run(context.Background(), id, "true", nil, nil, nil)
+	_, besideErr := m.OpenBeside(id, session.Beside{Command: "true"}, o)
 	return map[string]error{
+		"OpenBeside":    besideErr,
 		"Reconnect":     m.Reconnect(id, nil),
 		"Close":         m.Close(id),
 		"Remove":        m.Remove(id),

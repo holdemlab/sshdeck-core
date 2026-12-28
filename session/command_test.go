@@ -30,28 +30,35 @@ const (
 	chanAccept int32 = iota
 	chanRefuse       // rejected with refusal
 	chanHold         // answered only once release is closed
+	chanMute         // never answered; for a pty request only
 )
 
 const refusal = "no more sessions on this test server"
 
 // cmdServer is an SSH server that sshtest cannot play: it refuses or holds back
-// channels and exec requests, and records signals and closed channels.
+// channels, pty and exec requests, and records terminals, window changes,
+// signals and closed channels. Its shell prompts, echoes and exits on Ctrl-D
+// with status 0 and on Ctrl-E with status 3. It refuses every command that
+// begins with "refused".
 //
-// Commands: cat, split, exit:N, ignore-stdin:N, both:N, signal, drop, wait,
-// flood-out, flood-err, refused, mute, and the key installation of InstallKey.
+// Commands: cat, say:TEXT, split, exit:N, ignore-stdin:N, both:N, signal, drop, wait,
+// flood-out, flood-err, refused, mute, slow, and the key installation of InstallKey.
 type cmdServer struct {
 	addr    string
 	hostKey ssh.PublicKey
 	key     string // identity file it accepts
 
 	mode    atomic.Int32
-	held    atomic.Int32 // channel opens being held back
+	pty     atomic.Int32 // the same for pty requests
+	held    atomic.Int32 // channel opens and pty requests held back
 	release chan struct{}
 
 	mu      sync.Mutex
 	execs   []string
 	signals []string
 	closed  []string // command of each channel that has ended; "" without exec
+	ptys    []string // "command term WxH" of each command or shell with a terminal
+	sizes   []string // "command WxH" of each window change; the command of the shell is "shell"
 }
 
 func newCmdServer(t *testing.T) *cmdServer {
@@ -125,27 +132,52 @@ func (s *cmdServer) channel(nch ssh.NewChannel) {
 	if err != nil {
 		return
 	}
-	command := ""
+	command, label, term := "", "", ""
 	for req := range reqs {
 		switch req.Type {
 		case "pty-req":
-			req.Reply(true, nil)
+			var p struct {
+				Term       string
+				W, H, X, Y uint32
+				Modes      string
+			}
+			ssh.Unmarshal(req.Payload, &p)
+			term = fmt.Sprintf("%s %dx%d", p.Term, p.W, p.H)
+			switch s.pty.Load() {
+			case chanMute:
+				s.held.Add(1)
+				continue
+			case chanHold:
+				s.held.Add(1)
+				<-s.release
+			}
+			req.Reply(s.pty.Load() != chanRefuse, nil)
+		case "window-change":
+			var p struct{ W, H, X, Y uint32 }
+			ssh.Unmarshal(req.Payload, &p)
+			s.record(&s.sizes, fmt.Sprintf("%s %dx%d", label, p.W, p.H))
 		case "shell":
+			label = "shell"
+			s.record(&s.ptys, label+" "+term)
 			req.Reply(true, nil)
-			go func() {
-				io.WriteString(ch, "$ ")
-				io.Copy(ch, ch)
-			}()
+			go shell(ch)
 		case "exec":
 			var p struct{ Command string }
 			ssh.Unmarshal(req.Payload, &p)
-			command = p.Command
+			command, label = p.Command, p.Command
 			s.record(&s.execs, command)
+			if term != "" {
+				s.record(&s.ptys, command+" "+term)
+			}
 			if command == "mute" {
 				continue
 			}
-			req.Reply(command != "refused", nil)
-			if command != "refused" {
+			if command == "slow" {
+				<-s.release
+			}
+			ok := !strings.HasPrefix(command, "refused")
+			req.Reply(ok, nil)
+			if ok {
 				go s.run(ch, command)
 			}
 		case "signal":
@@ -161,16 +193,42 @@ func (s *cmdServer) channel(nch ssh.NewChannel) {
 	s.record(&s.closed, command)
 }
 
-func (s *cmdServer) run(ch ssh.Channel, command string) {
-	exit := func(status int) {
-		ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{uint32(status)}))
-		ch.Close()
+func exitStatus(ch ssh.Channel, status int) {
+	ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{uint32(status)}))
+	ch.Close()
+}
+
+// shell prompts and echoes until Ctrl-D or Ctrl-E.
+func shell(ch ssh.Channel) {
+	io.WriteString(ch, "$ ")
+	buf := make([]byte, 256)
+	for {
+		n, err := ch.Read(buf)
+		if bytes.IndexByte(buf[:n], 4) >= 0 {
+			exitStatus(ch, 0)
+			return
+		}
+		if bytes.IndexByte(buf[:n], 5) >= 0 {
+			exitStatus(ch, 3)
+			return
+		}
+		ch.Write(buf[:n])
+		if err != nil {
+			return
+		}
 	}
+}
+
+func (s *cmdServer) run(ch ssh.Channel, command string) {
+	exit := func(status int) { exitStatus(ch, status) }
 	verb, arg, _ := strings.Cut(command, ":")
 	n, _ := strconv.Atoi(arg)
 	switch {
-	case verb == "cat":
+	case verb == "cat", verb == "slow":
 		io.Copy(ch, ch)
+		exit(0)
+	case verb == "say":
+		io.WriteString(ch, arg)
 		exit(0)
 	case verb == "split":
 		in, _ := io.ReadAll(ch)

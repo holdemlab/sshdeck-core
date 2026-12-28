@@ -177,7 +177,7 @@ func (m *Manager) forwarding(id ID) (*sess, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.kind == KindLocal {
+	if s.kind == KindLocal || s.kind == KindCommand {
 		return nil, ErrUnsupported
 	}
 	return s, nil
