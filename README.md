@@ -71,7 +71,7 @@ its text to the user and never answer it without asking.
 
 | Package | What it does |
 |---|---|
-| `session` | Runs any number of sessions independently of a window: attach, detach, replay, prompts, forwards. |
+| `session` | Runs any number of sessions independently of a window: attach, detach, replay, prompts, forwards, commands. |
 | `config` | The session tree, settings and UI state files. |
 | `sshclient` | Dialing through jump hosts, authentication, host keys, key install. |
 | `tunnel` | Local, remote and SOCKS forwards. |
@@ -95,6 +95,10 @@ the remote down instead of losing output. Detach when the window is hidden or
 destroyed and attach on return: the new observer gets the state, the last
 `ReplayBytes` bytes of output and the pending prompt. Server-controlled text
 (prompts, messages) must be rendered as plain text.
+
+`Run` runs a command over the connection of a session and collects its output.
+`OpenBeside` runs one in a terminal of its own beside a session, an editor for
+example, as a new session that closes when the command or its parent ends.
 
 What a front end must allow for:
 

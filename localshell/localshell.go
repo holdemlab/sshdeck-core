@@ -103,6 +103,9 @@ func environ(term string) []string {
 	return append(env, "TERM="+term, "COLORTERM=truecolor", "SSHDECK=1")
 }
 
+// PID is the process id of the shell.
+func (s *Shell) PID() int { return s.cmd.Process.Pid }
+
 // Write sends input (keys, pastes) to the shell.
 func (s *Shell) Write(p []byte) (int, error) { return s.pty.Write(p) }
 

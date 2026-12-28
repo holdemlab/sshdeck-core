@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/holdemlab/sshdeck-core/localshell"
 	"github.com/holdemlab/sshdeck-core/sshclient"
 	"github.com/holdemlab/sshdeck-core/tunnel"
 )
@@ -11,9 +12,10 @@ import (
 // sess is one session: its state, the retained output and the events on the
 // way to the observer.
 type sess struct {
-	m    *Manager
-	id   ID
-	kind Kind
+	m      *Manager
+	id     ID
+	kind   Kind
+	parent ID // of a KindCommand
 
 	mu       sync.Mutex
 	cond     *sync.Cond // on mu: output, events, observer or cancellation
@@ -51,7 +53,10 @@ type queued struct {
 // info is the snapshot of s. s.mu is held.
 func (s *sess) info() Info {
 	i := Info{ID: s.id, Kind: s.kind, Name: s.spec.Name, State: s.state, Reason: s.reason,
-		Route: s.route, Cols: s.cols, Rows: s.rows, Offset: s.end}
+		Route: s.route, Cols: s.cols, Rows: s.rows, Offset: s.end, Parent: s.parent}
+	if sh, local := s.shell.(*localshell.Shell); local {
+		i.PID = sh.PID()
+	}
 	if s.prompt != nil {
 		p := s.prompt.Prompt
 		i.Prompt = &p

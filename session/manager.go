@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -13,7 +14,7 @@ import (
 )
 
 // ID identifies a session. It starts at 1, grows by one per successful Open
-// and is never reused within a Manager.
+// or OpenBeside and is never reused within a Manager.
 type ID uint64
 
 // State of a session.
@@ -91,6 +92,8 @@ type Info struct {
 	Rows   int
 	Offset uint64  // total output bytes produced since Open (continues across reconnects)
 	Prompt *Prompt // pending question, or nil
+	Parent ID      // KindCommand: the session it was opened beside; 0 otherwise
+	PID    int     // process of a local shell or command while it runs, 0 otherwise
 }
 
 // Forward is a snapshot of one tunnel of a session.
@@ -245,13 +248,14 @@ func (m *Manager) Open(spec Spec, o Observer) (ID, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.obs = o
-	s.start()
+	s.start(context.Background(), (*attempt).run)
 	go s.dispatch()
 	return s.id, nil
 }
 
 // Reconnect connects a closed session again, with the stored spec or with
-// update. update's Forwards, Cols and Rows are ignored.
+// update. update's Forwards, Cols and Rows are ignored. A session opened with
+// OpenBeside cannot be reconnected: ErrUnsupported.
 func (m *Manager) Reconnect(id ID, update *Spec) error {
 	s, err := m.session(id)
 	if err != nil {
@@ -261,6 +265,9 @@ func (m *Manager) Reconnect(id ID, update *Spec) error {
 	defer s.mu.Unlock()
 	if s.removing {
 		return ErrNotFound
+	}
+	if s.kind == KindCommand {
+		return ErrUnsupported
 	}
 	if s.state != StateClosed {
 		return ErrBusy
@@ -277,7 +284,7 @@ func (m *Manager) Reconnect(id ID, update *Spec) error {
 		s.spec = u.normalized()
 		s.route = s.spec.route()
 	}
-	s.start()
+	s.start(context.Background(), (*attempt).run)
 	return nil
 }
 
@@ -317,7 +324,7 @@ func (m *Manager) remove(s *sess) {
 	s.cond.Broadcast()
 }
 
-// Shutdown removes every session. Open fails afterwards.
+// Shutdown removes every session. Open and OpenBeside fail afterwards.
 func (m *Manager) Shutdown() {
 	m.mu.Lock()
 	m.shutdown = true
@@ -480,21 +487,30 @@ func (m *Manager) CancelPrompt(id ID, prompt uint64) error {
 	return nil
 }
 
-// InstallKey adds pk to authorized_keys on the server of a connected
+// InstallKey adds pk to authorized_keys on the server of a connected SSH
 // session. It blocks for the network round trip.
 func (m *Manager) InstallKey(id ID, pk sshclient.PublicKey) (added bool, err error) {
-	s, err := m.session(id)
+	conn, err := m.connection(id)
 	if err != nil {
 		return false, err
 	}
-	if s.kind == KindLocal {
-		return false, ErrUnsupported
+	return conn.InstallKey(pk)
+}
+
+// connection is the SSH connection of a connected session.
+func (m *Manager) connection(id ID) (*sshclient.Conn, error) {
+	s, err := m.session(id)
+	if err != nil {
+		return nil, err
+	}
+	if s.kind == KindLocal || s.kind == KindCommand {
+		return nil, ErrUnsupported
 	}
 	s.mu.Lock()
 	conn := s.conn
 	s.mu.Unlock()
 	if conn == nil {
-		return false, ErrNotConnected
+		return nil, ErrNotConnected
 	}
-	return conn.InstallKey(pk)
+	return conn, nil
 }

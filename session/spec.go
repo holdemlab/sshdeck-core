@@ -1,8 +1,9 @@
 // Package session runs any number of terminal sessions (SSH shells, tunnel-
-// only connections and local shells) independently of a user interface. A
-// front end attaches an Observer to a session, detaches it when its window
-// goes away and attaches again later: the session goes on, keeps the tail of
-// its output and its pending prompt, and reports them to the new observer.
+// only connections, local shells and commands beside them) independently of a
+// user interface. A front end attaches an Observer to a session, detaches it
+// when its window goes away and attaches again later: the session goes on,
+// keeps the tail of its output and its pending prompt, and reports them to the
+// new observer.
 package session
 
 import (
@@ -18,7 +19,8 @@ import (
 	"github.com/holdemlab/sshdeck-core/tunnel"
 )
 
-// Kind of a session.
+// Kind of a session. Kinds may be added: do not take one that is not
+// KindLocal to be an SSH connection.
 type Kind int
 
 // The kinds of sessions.
@@ -26,6 +28,7 @@ const (
 	KindShell      Kind = iota // SSH connection with a pty shell (or Spec.Command)
 	KindTunnelOnly             // SSH connection without a shell; carries forwards
 	KindLocal                  // shell on this computer, no SSH
+	KindCommand                // command beside another session: see OpenBeside, not for Spec
 )
 
 const (
